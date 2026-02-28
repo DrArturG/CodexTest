@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Codex Shop</title>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #f6f8fb; color: #1f2937; }
+    .container { max-width: 960px; margin: 0 auto; padding: 24px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    .card { background: white; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+    .price { font-size: 20px; font-weight: bold; margin: 8px 0; }
+    button { background: #2563eb; color: white; border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+    button:disabled { background: #93c5fd; cursor: default; }
+    input { width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 8px; margin-bottom: 8px; }
+    .cart-item { display: flex; justify-content: space-between; margin: 8px 0; }
+  </style>
+</head>
+<body>
+<div id="app" class="container">
+  <h1>Интернет-магазин Codex Shop</h1>
+  <p>ASP.NET Core + Vue + SQL Server/PostgreSQL</p>
+
+  <h2>Каталог</h2>
+  <div class="grid">
+    <article class="card" v-for="product in products" :key="product.id">
+      <h3>{{ product.name }}</h3>
+      <p>{{ product.description }}</p>
+      <div class="price">{{ formatPrice(product.price) }}</div>
+      <p>Остаток: {{ product.stock }}</p>
+      <button :disabled="product.stock===0" @click="addToCart(product)">В корзину</button>
+    </article>
+  </div>
+
+  <h2 style="margin-top:24px;">Корзина</h2>
+  <div class="card">
+    <div v-if="cart.length===0">Корзина пуста</div>
+    <div v-else>
+      <div class="cart-item" v-for="item in cart" :key="item.id">
+        <span>{{ item.name }} × {{ item.quantity }}</span>
+        <strong>{{ formatPrice(item.price * item.quantity) }}</strong>
+      </div>
+      <hr/>
+      <p><strong>Итого: {{ formatPrice(total) }}</strong></p>
+      <input v-model="customerName" placeholder="Ваше имя" />
+      <input v-model="email" placeholder="Email" />
+      <button @click="checkout">Оформить заказ</button>
+    </div>
+  </div>
+
+  <p v-if="message"><strong>{{ message }}</strong></p>
+</div>
+
+<script>
+const { createApp } = Vue;
+
+createApp({
+  data() {
+    return {
+      products: [],
+      cart: [],
+      customerName: '',
+      email: '',
+      message: ''
+    }
+  },
+  computed: {
+    total() {
+      return this.cart.reduce((sum, i) => sum + i.price * i.quantity, 0);
+    }
+  },
+  methods: {
+    async loadProducts() {
+      const response = await fetch('/api/products');
+      this.products = await response.json();
+    },
+    addToCart(product) {
+      const existing = this.cart.find(i => i.id === product.id);
+      if (existing) {
+        existing.quantity += 1;
+      } else {
+        this.cart.push({ id: product.id, name: product.name, price: product.price, quantity: 1 });
+      }
+    },
+    async checkout() {
+      if (!this.customerName || !this.email) {
+        this.message = 'Укажите имя и email';
+        return;
+      }
+      const payload = {
+        customerName: this.customerName,
+        email: this.email,
+        items: this.cart.map(i => ({ productId: i.id, quantity: i.quantity }))
+      };
+      const response = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) {
+        this.message = await response.text();
+        return;
+      }
+      const order = await response.json();
+      this.message = `Заказ №${order.id} создан на сумму ${this.formatPrice(order.total)}`;
+      this.cart = [];
+      await this.loadProducts();
+    },
+    formatPrice(value) {
+      return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB' }).format(value);
+    }
+  },
+  mounted() {
+    this.loadProducts();
+  }
+}).mount('#app');
+</script>
+</body>
+</html>
